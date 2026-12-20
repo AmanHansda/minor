@@ -1,6 +1,6 @@
 from collections import defaultdict
-from .solver.models import Entry
-from .solver.validator import occupied, validate
+from .solver.models import Entry, Schedule
+from .solver.validator import occupied, validate, parent_group
 
 
 def quality_report(entries, requirements, rooms, instructors, lunch_period=5):
@@ -15,7 +15,10 @@ def quality_report(entries, requirements, rooms, instructors, lunch_period=5):
     for days in by_cohort.values():
         for periods in days.values():
             if periods:
-                gaps += max(periods) - min(periods) + 1 - len(set(periods))
+                occupied_set = set(periods)
+                # Exclude the fixed university lunch period so it is never counted as an idle gap.
+                span = {p for p in range(min(periods), max(periods) + 1) if p != lunch_period}
+                gaps += len(span - occupied_set)
     used_rooms = len({e.room for e in entries})
     for i in instructors:
         by_teacher.setdefault(i.id, 0)
@@ -95,8 +98,10 @@ def absent_reschedule(schedule, absent_instructor, requirements, rooms, instruct
     absent_name = absent_person.name if absent_person else absent_instructor
 
     full_reqs = []
+    assignable_reqs = []
     substitutes_used = set()
     reassignments_desc = []
+    unassigned_desc = []
 
     for r in requirements:
         if r.instructor == absent_instructor:
@@ -109,26 +114,51 @@ def absent_reschedule(schedule, absent_instructor, requirements, rooms, instruct
                 r_copy = copy.copy(r)
                 r_copy.instructor = best.id
                 full_reqs.append(r_copy)
+                assignable_reqs.append(r_copy)
             else:
+                unassigned_desc.append(f"{r.course} ({r.hours}h)")
                 full_reqs.append(r)
         else:
             full_reqs.append(r)
+            assignable_reqs.append(r)
 
     from .solver.engine import generate
-    result = generate(full_reqs, rooms, candidates, locked=kept, lunch_period=lunch_period)
+    # Only schedule assignable requirements so the absent instructor is never silently re-booked.
+    gen_result = generate(assignable_reqs, rooms, candidates, locked=kept, lunch_period=lunch_period)
+    all_errors = validate(gen_result.entries, full_reqs, rooms, instructors, lunch_period=lunch_period)
+    extra_msgs = [f"No substitute with sufficient capacity for {u}." for u in unassigned_desc]
+    all_msgs = list(dict.fromkeys(extra_msgs + gen_result.messages + all_errors))
+    status = "FEASIBLE" if not all_errors and not unassigned_desc else "INFEASIBLE"
+    result = Schedule(gen_result.entries, status, all_msgs)
+
     changed = len(result.entries) - len(kept)
     sub_names = ", ".join(sorted(substitutes_used)) if substitutes_used else "None"
-    msg = (
-        f"Reallocated {changed} session(s) from {absent_name} to substitute faculty ({sub_names}). "
-        f"All {len(kept)} unaffected sessions remained locked in place."
-        if changed > 0 else
-        f"Could not find substitute faculty with sufficient capacity for {absent_name}'s classes."
-    )
+    if status == "FEASIBLE" and changed > 0:
+        msg = (
+            f"Reallocated {changed} session(s) from {absent_name} to substitute faculty ({sub_names}). "
+            f"All {len(kept)} unaffected sessions remained locked in place."
+        )
+    elif unassigned_desc and changed > 0:
+        msg = (
+            f"Partially reallocated {changed} session(s) from {absent_name} to ({sub_names}), "
+            f"but no substitute has enough capacity for: {', '.join(unassigned_desc)}."
+        )
+    elif unassigned_desc:
+        msg = (
+            f"Could not find substitute faculty with sufficient capacity for {absent_name}'s classes: "
+            f"{', '.join(unassigned_desc)}. All {len(kept)} unaffected sessions remained locked in place."
+        )
+    else:
+        msg = (
+            f"Could not reschedule {absent_name}'s classes without conflicts. "
+            f"All {len(kept)} unaffected sessions remained locked in place."
+        )
     return result, {
         "affected_entries": len(affected),
         "changed_entries": changed,
-        "substitutes": list(substitutes_used),
+        "substitutes": sorted(substitutes_used),
         "reassignments": reassignments_desc,
+        "unassigned": unassigned_desc,
         "message": msg
     }
 
@@ -139,8 +169,12 @@ def export_csv(entries):
     return "\n".join(lines)
 
 
+def _matches_cohort(entry_cohort, target_cohort):
+    return entry_cohort == target_cohort or parent_group(entry_cohort) == target_cohort
+
+
 def export_class_csv(entries, cohort):
-    matched = [e for e in entries if e.cohort == cohort or e.cohort.startswith(cohort + "::") or e.cohort.startswith(cohort + "-")]
+    matched = [e for e in entries if _matches_cohort(e.cohort, cohort)]
     lines = ["Course,Academic Group,Instructor,Room,Day,Period,Length"]
     lines += [f'"{e.course}","{e.cohort}","{e.instructor}","{e.room}",{e.day},{e.period},{e.length}' for e in matched]
     return "\n".join(lines)

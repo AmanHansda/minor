@@ -713,7 +713,7 @@
         <div class="card-header"><div><h3 class="card-title">Input Method &amp; Schedule Configuration</h3><p class="card-desc">Use manual entry or import the official Excel workbook. Both use the same validation and scheduling process.</p></div></div>
         <div class="form-grid">
           <div class="form-field"><label>Input Method</label><select id="inputMethod" onchange="toggleImportArea()"><option value="manual">Manual Entry</option><option value="excel">Excel Upload</option></select></div>
-          <div class="form-field"><label>Lunch Start Time</label><input id="lunchTime" type="time" value="13:00" min="09:00" max="16:00" step="3600"></div>
+          <div class="form-field"><label>Lunch Start Time</label><input id="lunchTime" type="time" value="13:00" min="09:00" max="16:00" step="3600" onchange="markScheduleStale()"></div>
         </div>
         <div id="excelImportArea" style="display:none; margin-top:14px; border:1px dashed var(--border); border-radius:8px; padding:16px; background:var(--bg);">
           <div class="btn-group"><button class="secondary" onclick="window.location.href='/api/template.xlsx'">Download Excel Template</button><input id="excelFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="uploadExcel()"></div>
@@ -819,6 +819,13 @@
           <div class="form-field">
             <label>Department</label>
             <input id="roomDepartment" value="CSE">
+          </div>
+          <div class="form-field" style="justify-content: flex-end; padding-bottom: 4px;">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; font-weight:600;">
+              <input id="roomAccessible" type="checkbox" checked style="width:15px;height:15px;margin:0;accent-color:var(--accent);">
+              Wheelchair Accessible
+            </label>
+            <span style="font-size:11px; color:var(--text-muted);">Meets accessibility requirement</span>
           </div>
           <button class="primary" onclick="saveRoom()" id="roomSubmitBtn">Add Room</button>
         </div>
@@ -1026,10 +1033,7 @@
             </div>
           </div>
           <div class="chat-container">
-            <div class="chat-suggestions">
-              <span class="chip" onclick="askPreset('Where is Data Structures?')">Where is Data Structures?</span>
-              <span class="chip" onclick="askPreset('Dr. Sharma schedule')">Dr. Sharma schedule</span>
-              <span class="chip" onclick="askPreset('Is LAB1 free on Monday?')">Is LAB1 free on Monday?</span>
+            <div class="chat-suggestions" id="chatSuggestions">
               <span class="chip" onclick="askPreset('help')">Help / Commands</span>
             </div>
             <div class="chat-history" id="chatHistory">
@@ -1119,7 +1123,7 @@
 
     function getBaseCohort(c) {
       if (!c) return '';
-      return c.split('::')[0].replace(/-B\d+$/i, '');
+      return c.split('::')[0].replace(/[-_:][Bb]\d+$/, '');
     }
 
     function getTeacherName(id) {
@@ -1133,8 +1137,44 @@
     }
 
     function courseDetails(course) {
-      const match = String(course || '').match(/^([^\s]+)\s+(.+)$/);
-      return match ? { code: match[1], name: match[2] } : { code: course || '—', name: '' };
+      const clean = String(course || '').replace(/\s*\[[^\]]+\]\s*$/, '').trim();
+      const match = clean.match(/^([A-Z]{2,6}\d{2,4}[A-Z]?)\s+(.+)$/i);
+      return match ? { code: match[1].toUpperCase(), name: match[2].trim() } : { code: '', name: clean || '—' };
+    }
+
+    function markScheduleStale() {
+      if (!schedule.length) return;
+      schedule = [];
+      $('statusBar').className = 'status-badge';
+      $('statusText').textContent = 'Inputs Changed · Regenerate Timetable';
+      $('metricsRow').innerHTML = '';
+      renderAdminScheduleTable();
+      renderStudentSheet();
+      renderTeacherSheet();
+      renderRoomSheet();
+    }
+
+    function updateChatSuggestions() {
+      const container = $('chatSuggestions');
+      if (!container) return;
+      const prompts = [];
+      if (data.requirements.length) {
+        const d = courseDetails(data.requirements[0].course);
+        prompts.push(`Where is ${d.name || data.requirements[0].course}?`);
+      }
+      if (data.instructors.length) {
+        prompts.push(`${data.instructors[0].name} schedule`);
+      }
+      if (data.rooms.length) {
+        const lab = data.rooms.find(r => r.room_type === 'LAB') || data.rooms[0];
+        prompts.push(`Is ${lab.id} free on Monday?`);
+      }
+      prompts.push('Are there any clashes?');
+      prompts.push('help');
+      container.innerHTML = prompts.map(p => {
+        const label = p === 'help' ? 'Help / Commands' : p;
+        return `<span class="chip" data-prompt="${esc(p)}" onclick="askPreset(this.dataset.prompt)">${esc(label)}</span>`;
+      }).join('');
     }
 
     function batchLabel(cohort) {
@@ -1173,13 +1213,26 @@
         $('importPreview').style.display = 'block';
         $('importPreview').innerHTML = `<table class="data-table"><thead><tr><th>Academic Groups</th><th>Rooms</th><th>Faculty</th><th>Allocations</th><th>Lunch Time</th></tr></thead><tbody><tr><td>${d.class_groups.length}</td><td>${d.rooms.length}</td><td>${d.instructors.length}</td><td>${d.requirements.length}</td><td>${esc(d.config.lunch_time)}</td></tr></tbody></table>`;
         $('confirmImportBtn').style.display = 'inline-flex';
-      }).catch(err => { pendingImport = null; $('confirmImportBtn').style.display = 'none'; $('importPreview').style.display = 'none'; $('uploadStatus').textContent = `Validation error: ${err.message}`; showNotice(`Excel upload failed: ${err.message}`, true); });
+      }).catch(err => { pendingImport = null; $('confirmImportBtn').style.display = 'none'; $('importPreview').style.display = 'none'; $('uploadStatus').textContent = `Validation error: ${err.message}`; showNotice(`Excel upload failed: ${err.message}`, true); }).finally(() => { $('excelFile').value = ''; });
     }
     function confirmExcelImport() {
       if (!pendingImport) return showNotice('Upload a valid workbook first.', true);
       data = pendingImport; $('lunchTime').value = data.config.lunch_time; pendingImport = null;
-      renderInputs(); $('inputMethod').value = 'manual'; toggleImportArea();
-      showNotice('Excel data applied. You can now edit any record or generate the timetable.');
+      schedule = [];
+      activeEditing = { kind: null, index: -1 };
+      ['group', 'room', 'teacher', 'allocation'].forEach(k => cancelEdit(k));
+      $('confirmImportBtn').style.display = 'none';
+      $('importPreview').style.display = 'none';
+      $('statusBar').className = 'status-badge';
+      $('statusText').textContent = 'Imported Data · Ready to Generate';
+      $('metricsRow').innerHTML = '';
+      renderInputs();
+      renderAdminScheduleTable();
+      renderStudentSheet();
+      renderTeacherSheet();
+      renderRoomSheet();
+      $('inputMethod').value = 'manual'; toggleImportArea();
+      showNotice('Excel data applied. Click "Generate Whole Timetable" to build the schedule.');
     }
 
     // Notifications
@@ -1291,8 +1344,9 @@
         </tbody>
       `;
 
-      // Synchronize dropdown selectors
+      // Synchronize dropdown selectors and chat suggestions
       populateDropdowns();
+      updateChatSuggestions();
     }
 
     function populateDropdowns() {
@@ -1480,17 +1534,19 @@
                     ${matching.map(e => {
                       const globalIdx = schedule.indexOf(e);
                       const isLab = e.course.toLowerCase().includes('lab');
+                      const cd = courseDetails(e.course);
+                      const cellLabel = cd.code || cd.name;
                       if (p > e.period) {
                         return `
                           <div class="slot-item ${isLab?'lab':''}" style="opacity:0.75; font-style:italic;" onclick="inspectSlot(${globalIdx})">
-                            <span class="slot-title" style="font-size:11px;">↳ ${esc(courseDetails(e.course).code)}</span>
+                            <span class="slot-title" style="font-size:11px;">↳ ${esc(cellLabel)}</span>
                             <div class="slot-meta"><span>(cont. in ${esc(e.room)})</span></div>
                           </div>
                         `;
                       }
                       return `
                         <div class="slot-item ${isLab?'lab':''}" onclick="inspectSlot(${globalIdx})">
-                          <span class="slot-title">${esc(courseDetails(e.course).code)}${batchLabel(e.cohort) ? ` (${esc(batchLabel(e.cohort))})` : ''}</span>
+                          <span class="slot-title">${esc(cellLabel)}${batchLabel(e.cohort) ? ` (${esc(batchLabel(e.cohort))})` : ''}</span>
                           <div class="slot-meta">
                             <span>${esc(e.room)} · ${esc(getTeacherName(e.instructor))}</span>
                             ${!isCohortView ? `<span>Group: <code>${esc(e.cohort)}</code></span>` : ''}
@@ -1518,7 +1574,7 @@
       
       const entries = schedule.filter(e => {
         const base = getBaseCohort(e.cohort);
-        return e.cohort === selectedCohort || base === selectedCohort || e.cohort.startsWith(selectedCohort + '::') || e.cohort.startsWith(selectedCohort + '-');
+        return e.cohort === selectedCohort || base === selectedCohort;
       });
       const gridHtml = buildWeeklyGrid(entries, true);
 
@@ -1538,15 +1594,18 @@
               </tr>
             </thead>
             <tbody>
-              ${uniqueCourses.map((e, idx) => `
+              ${uniqueCourses.map((e, idx) => {
+                const cd = courseDetails(e.course);
+                return `
                 <tr>
                   <td class="num">${idx + 1}</td>
-                  <td><b>${esc(courseDetails(e.course).code)}</b></td>
-                  <td>${esc(courseDetails(e.course).name)}</td>
+                  <td><b>${esc(cd.code || '—')}</b></td>
+                  <td>${esc(cd.name)}</td>
                   <td>${esc(getTeacherName(e.instructor))}</td>
                   <td class="num">${entries.filter(x => x.course === e.course).reduce((acc, x) => acc + x.length, 0)} hrs</td>
                 </tr>
-              `).join('')}
+              `;
+              }).join('')}
             </tbody>
           </table>
         </div>
@@ -1658,6 +1717,15 @@
       $('slotModal').classList.remove('active');
     }
 
+    function parsePositiveInt(raw, label) {
+      const n = Number(String(raw).trim());
+      if (!Number.isInteger(n) || n <= 0) {
+        showNotice(`${label} must be a positive whole number.`, true);
+        return null;
+      }
+      return n;
+    }
+
     // Form CRUD Actions
     function saveGroup() {
       const codeInput = $('groupCode').value.trim();
@@ -1665,7 +1733,8 @@
       const program = $('programme').value;
       const year = $('academicYear').value;
       const section = $('groupSection').value.trim();
-      const students = parseInt($('groupStudents').value, 10) || 60;
+      const students = parsePositiveInt($('groupStudents').value, 'Student strength');
+      if (students === null) return;
 
       const record = { department: dept, program, year, section, students, code: codeInput || undefined };
       const code = formatGroupId(record);
@@ -1683,6 +1752,7 @@
         }
         cancelEdit('group');
       }
+      markScheduleStale();
       renderInputs();
       showNotice(`Academic group ${code} updated.`);
     }
@@ -1691,13 +1761,15 @@
       const id = $('roomId').value.trim().toUpperCase();
       const name = $('roomName').value.trim() || id;
       const room_type = $('roomType').value;
-      const capacity = parseInt($('roomCapacity').value, 10) || 60;
+      const capacity = parsePositiveInt($('roomCapacity').value, 'Seating capacity');
+      if (capacity === null) return;
       const building = $('building').value.trim() || 'A';
       const department = $('roomDepartment').value.trim() || 'CSE';
+      const accessible = $('roomAccessible').checked;
 
       if (!id) return showNotice('Room ID is required', true);
 
-      const record = { id, name, room_type, capacity, building, department, accessible: true };
+      const record = { id, name, room_type, capacity, building, department, accessible };
 
       if (activeEditing.kind === 'room' && activeEditing.index >= 0) {
         data.rooms[activeEditing.index] = record;
@@ -1711,6 +1783,7 @@
         }
         cancelEdit('room');
       }
+      markScheduleStale();
       renderInputs();
       showNotice(`Room ${id} saved.`);
     }
@@ -1725,7 +1798,8 @@
     function saveTeacher() {
       const id = $('teacherId').value.trim().toUpperCase();
       const name = $('teacherName').value.trim();
-      const max_hours_week = parseInt($('teacherLoad').value, 10) || 18;
+      const max_hours_week = parsePositiveInt($('teacherLoad').value, 'Max weekly hours');
+      if (max_hours_week === null) return;
       const unavailable = $('teacherUnavailable').value.split(',').map(normalizeSlot).filter(Boolean);
       const preferred = $('teacherPreferred').value.split(',').map(normalizeSlot).filter(Boolean);
 
@@ -1745,6 +1819,7 @@
         }
         cancelEdit('teacher');
       }
+      markScheduleStale();
       renderInputs();
       showNotice(`Faculty member ${name} saved.`);
     }
@@ -1755,22 +1830,34 @@
       const cohort = $('cohortSelectInput').value;
       const instructor = $('facultySelectInput').value;
       const type = $('allocationType').value;
-      const hours = parseInt($('courseHours').value, 10) || 3;
-      const block_size = type === 'LAB' ? Math.max(2, parseInt($('courseBlock').value, 10) || 2) : 1;
+      const hours = parsePositiveInt($('courseHours').value, 'Hours per week');
+      if (hours === null) return;
+      const block_size = parsePositiveInt($('courseBlock').value, 'Consecutive block length');
+      if (block_size === null) return;
+      if (block_size > hours || hours % block_size !== 0) {
+        return showNotice(`Hours (${hours}) must be divisible by block length (${block_size}).`, true);
+      }
       const accessible_room = $('accessibleRoom').checked;
 
-      if (!code || !name || !cohort || !instructor) {
-        return showNotice('Please enter course code, name, cohort, and instructor.', true);
+      if (!name || !cohort || !instructor) {
+        return showNotice('Please enter course name, cohort, and instructor.', true);
       }
 
-      const id = `${cohort}-${code}-${type}`;
-      const course = `${code} ${name}`;
-      const students = data.class_groups.find(g => formatGroupId(g) === cohort)?.students || 60;
-      const room_type = type === 'LAB' ? 'LAB' : (type === 'TUTORIAL' ? 'CLASSROOM' : 'LECTURE');
+      const isEditing = activeEditing.kind === 'allocation' && activeEditing.index >= 0;
+      const prev = isEditing ? data.requirements[activeEditing.index] : null;
+      const id = prev ? prev.id : `${cohort}-${code || name.replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase()}-${type}`;
+      const course = code ? `${code} ${name}` : name;
+      const preservedCohort = prev && prev.cohort.includes('::') && getBaseCohort(prev.cohort) === cohort ? prev.cohort : cohort;
+      const students = prev && prev.cohort.includes('::') && getBaseCohort(prev.cohort) === cohort
+        ? prev.students
+        : (data.class_groups.find(g => formatGroupId(g) === cohort)?.students || 60);
+      const room_type = (prev && prev.allocation_type === type && prev.room_type)
+        ? prev.room_type
+        : (type === 'LAB' ? 'LAB' : (type === 'TUTORIAL' ? 'CLASSROOM' : 'LECTURE'));
 
-      const record = { id, course, cohort, instructor, students, hours, block_size, room_type, accessible_room, allocation_type: type };
+      const record = { id, course, cohort: preservedCohort, instructor, students, hours, block_size, room_type, accessible_room, allocation_type: type };
 
-      if (activeEditing.kind === 'allocation' && activeEditing.index >= 0) {
+      if (isEditing) {
         data.requirements[activeEditing.index] = record;
         cancelEdit('allocation');
       } else {
@@ -1782,6 +1869,7 @@
         }
         cancelEdit('allocation');
       }
+      markScheduleStale();
       renderInputs();
       showNotice(`Course allocation for ${course} saved.`);
     }
@@ -1810,6 +1898,7 @@
         $('roomCapacity').value = r.capacity;
         $('building').value = r.building;
         $('roomDepartment').value = r.department;
+        $('roomAccessible').checked = r.accessible !== false;
         $('roomEditText').textContent = `Editing Room: ${r.id}`;
         $('roomEditBanner').style.display = 'flex';
         $('roomSubmitBtn').textContent = 'Update Room';
@@ -1825,9 +1914,10 @@
         $('teacherSubmitBtn').textContent = 'Update Faculty';
       } else if (kind === 'allocation') {
         const req = data.requirements[index];
-        const parts = req.course.split(' ');
-        $('courseCode').value = parts[0] || '';
-        $('courseName').value = parts.slice(1).join(' ') || '';
+        const cd = courseDetails(req.course);
+        const batchSuffix = req.course.match(/(\s*\[[^\]]+\])\s*$/);
+        $('courseCode').value = cd.code;
+        $('courseName').value = cd.name + (batchSuffix ? batchSuffix[1] : '');
         $('cohortSelectInput').value = getBaseCohort(req.cohort);
         $('facultySelectInput').value = req.instructor;
         $('allocationType').value = req.allocation_type || (req.room_type==='LAB'?'LAB':(req.room_type==='CLASSROOM'?'TUTORIAL':'CLASS'));
@@ -1862,6 +1952,7 @@
         $('roomCapacity').value = '60';
         $('building').value = 'A';
         $('roomDepartment').value = 'CSE';
+        $('roomAccessible').checked = true;
       } else if (kind === 'teacher') {
         $('teacherEditBanner').style.display = 'none';
         $('teacherSubmitBtn').textContent = 'Add Faculty';
@@ -1919,6 +2010,7 @@
       }
 
       list.splice(index, 1);
+      markScheduleStale();
       renderInputs();
       showNotice(`Deleted ${desc}.`);
     }
@@ -1930,7 +2022,7 @@
       if (!schedule.length) return showNotice('Generate timetable first before simulating absence.', true);
 
       try {
-        const res = await api(`/api/absence/${teacherId}`);
+        const res = await api(`/api/absence/${encodeURIComponent(teacherId)}`);
         const teacherName = getTeacherName(teacherId);
         const reassignmentsList = (res.diff.reassignments || []).map(r => `<li>${esc(r)}</li>`).join('');
         $('absenceResultBox').innerHTML = `

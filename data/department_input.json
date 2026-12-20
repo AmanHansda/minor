@@ -73,7 +73,7 @@
       "students": 60,
       "hours": 2,
       "block_size": 1,
-      "room_type": "LECTURE",
+      "room_type": "CLASSROOM",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -86,7 +86,7 @@
       "students": 60,
       "hours": 1,
       "block_size": 1,
-      "room_type": "LECTURE",
+      "room_type": "CLASSROOM",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -99,7 +99,7 @@
       "students": 60,
       "hours": 2,
       "block_size": 2,
-      "room_type": "LECTURE",
+      "room_type": "LAB",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -112,7 +112,7 @@
       "students": 60,
       "hours": 2,
       "block_size": 2,
-      "room_type": "LECTURE",
+      "room_type": "LAB",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -125,7 +125,7 @@
       "students": 60,
       "hours": 2,
       "block_size": 2,
-      "room_type": "LECTURE",
+      "room_type": "LAB",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -138,7 +138,7 @@
       "students": 60,
       "hours": 2,
       "block_size": 1,
-      "room_type": "LECTURE",
+      "room_type": "CLASSROOM",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -151,7 +151,7 @@
       "students": 60,
       "hours": 1,
       "block_size": 1,
-      "room_type": "LECTURE",
+      "room_type": "CLASSROOM",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -229,7 +229,7 @@
       "students": 60,
       "hours": 2,
       "block_size": 1,
-      "room_type": "LECTURE",
+      "room_type": "CLASSROOM",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -242,7 +242,7 @@
       "students": 60,
       "hours": 1,
       "block_size": 1,
-      "room_type": "LECTURE",
+      "room_type": "CLASSROOM",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -255,7 +255,7 @@
       "students": 60,
       "hours": 2,
       "block_size": 2,
-      "room_type": "LECTURE",
+      "room_type": "LAB",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -268,7 +268,7 @@
       "students": 60,
       "hours": 2,
       "block_size": 2,
-      "room_type": "LECTURE",
+      "room_type": "LAB",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -281,7 +281,7 @@
       "students": 60,
       "hours": 2,
       "block_size": 2,
-      "room_type": "LECTURE",
+      "room_type": "LAB",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -294,7 +294,7 @@
       "students": 60,
       "hours": 2,
       "block_size": 1,
-      "room_type": "LECTURE",
+      "room_type": "CLASSROOM",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"
@@ -307,7 +307,7 @@
       "students": 60,
       "hours": 1,
       "block_size": 1,
-      "room_type": "LECTURE",
+      "room_type": "CLASSROOM",
       "accessible_room": false,
       "locked_slot": null,
       "allocation_type": "CLASS"

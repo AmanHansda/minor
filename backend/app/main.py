@@ -19,7 +19,9 @@ from .services import (
 from .chatbot import answer
 from .solver.models import Room, Instructor, Requirement
 from .storage import save_input, load_input
-from .xlsx_io import build_template, parse_upload
+from .xlsx_io import build_template, parse_upload, normalize_slot
+from email.parser import BytesParser
+from email.policy import default as email_policy
 
 ROOT = Path(__file__).resolve().parents[2]
 STATE = {"schedule": None, "data": None, "class_groups": [], "config": {"lunch_time": "13:00"}}
@@ -40,45 +42,69 @@ def current_data():
 
 def read_data(body):
     """Convert safe JSON form data into the internal scheduling objects."""
-    rooms = [
-        Room(
-            str(x["id"]),
-            str(x.get("name") or x["id"]),
-            str(x["room_type"]),
-            int(x["capacity"]),
-            str(x.get("building", "Main")),
-            bool(x.get("accessible", True)),
-            str(x.get("department", "General")),
+    rooms = []
+    seen_room_ids = set()
+    for x in body.get("rooms", []):
+        rid = str(x["id"]).strip()
+        if not rid:
+            raise ValueError("Every room must have an ID.")
+        if rid in seen_room_ids:
+            raise ValueError(f"Duplicate room ID: {rid}.")
+        seen_room_ids.add(rid)
+        cap = int(x["capacity"])
+        if cap <= 0:
+            raise ValueError(f"Room {rid} capacity must be a positive whole number.")
+        rooms.append(
+            Room(
+                rid,
+                str(x.get("name") or rid),
+                str(x["room_type"]),
+                cap,
+                str(x.get("building", "Main")),
+                bool(x.get("accessible", True)),
+                str(x.get("department", "General")),
+            )
         )
-        for x in body.get("rooms", [])
-    ]
-    people = [
-        Instructor(
-            str(x["id"]),
-            str(x["name"]),
-            int(x.get("max_hours_week", 18)),
-            list(x.get("unavailable", [])),
-            list(x.get("preferred", [])),
+    people = []
+    seen_teacher_ids = set()
+    for x in body.get("instructors", []):
+        tid = str(x["id"]).strip()
+        if not tid:
+            raise ValueError("Every faculty member must have an ID.")
+        if tid in seen_teacher_ids:
+            raise ValueError(f"Duplicate faculty ID: {tid}.")
+        seen_teacher_ids.add(tid)
+        max_h = int(x.get("max_hours_week", 18))
+        if max_h <= 0:
+            raise ValueError(f"Faculty {tid} max_hours_week must be a positive whole number.")
+        people.append(
+            Instructor(
+                tid,
+                str(x["name"]),
+                max_h,
+                [normalize_slot(s) for s in x.get("unavailable", []) if str(s).strip()],
+                [normalize_slot(s) for s in x.get("preferred", []) if str(s).strip()],
+            )
         )
-        for x in body.get("instructors", [])
-    ]
     requirements = []
     seen_allocations = set()
     for item in body.get("requirements", []):
         alloc_type = str(item.get("allocation_type", "")).upper()
+        course_lower = str(item.get("course", "")).lower()
         if not alloc_type:
             rt = str(item.get("room_type", "")).upper()
-            if rt == "LAB" or "lab" in str(item.get("course", "")).lower():
+            if rt == "LAB" or re.search(r"\b(lab|laboratory|practical)\b", course_lower):
                 alloc_type = "LAB"
-            elif rt == "CLASSROOM" or "tutorial" in str(item.get("course", "")).lower():
-                alloc_type = "TUTORIAL" if "tutorial" in str(item.get("course", "")).lower() else "CLASS"
+            elif rt == "CLASSROOM" or re.search(r"\btutorial\b", course_lower):
+                alloc_type = "TUTORIAL" if re.search(r"\btutorial\b", course_lower) else "CLASS"
             else:
                 alloc_type = "CLASS"
 
+        # Only treat explicitly expanded batch records (::LAB-1 or [LAB Group 1]) as single-group
+        # so regular cohort names like CSE-B1 still partition normally for LAB allocations.
         is_batch = (
             "::" in str(item.get("cohort", ""))
             or " [" in str(item.get("course", ""))
-            or bool(re.search(r"[-_:]b\d+", str(item.get("cohort", "")), re.IGNORECASE) and alloc_type == "LAB")
         )
 
         if is_batch:
@@ -90,7 +116,15 @@ def read_data(body):
             )
             room_type = str(item.get("room_type") or default_rt)
 
+        students = int(item["students"])
+        hours = int(item["hours"])
         block_size = int(item.get("block_size", 2 if alloc_type == "LAB" else 1))
+        if students <= 0:
+            raise ValueError(f"Allocation {item.get('course', '')}: student count must be positive.")
+        if hours <= 0 or block_size <= 0:
+            raise ValueError(f"Allocation {item.get('course', '')}: hours and block size must be positive.")
+        if block_size > hours or hours % block_size != 0:
+            raise ValueError(f"Allocation {item.get('course', '')}: hours ({hours}) must be divisible by block size ({block_size}).")
         course_str = str(item["course"])
         cohort_str = str(item["cohort"])
         identity = (course_str.strip().lower(), cohort_str.strip().lower(), alloc_type)
@@ -108,8 +142,8 @@ def read_data(body):
                     course_str + suffix,
                     cohort,
                     str(item["instructor"]),
-                    -(-int(item["students"]) // groups),
-                    int(item["hours"]),
+                    -(-students // groups),
+                    hours,
                     block_size,
                     room_type,
                     bool(item.get("accessible_room", False)),
@@ -255,7 +289,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith("/api/absence/"):
             if not STATE["schedule"]:
                 return self._send_json({"error": "Generate timetable first"}, 400)
-            ident = path.rsplit("/", 1)[-1]
+            ident = urllib.parse.unquote(path[len("/api/absence/") :])
             result, diff = absent_reschedule(STATE["schedule"], ident, reqs, rooms, people, lunch_period=lunch_period())
             return self._send_json({"schedule": result, "diff": diff})
         if parsed_url.path in ("/", "/index.html"):
@@ -267,11 +301,20 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if self.path == "/api/import.xlsx":
                 raw = self.rfile.read(length)
-                marker = re.search(br'boundary=([^;]+)', self.headers.get('Content-Type', '').encode())
-                if not marker: raise ValueError('Upload could not be read.')
-                parts = raw.split(b'--' + marker.group(1))
-                content = next((p.split(b'\r\n\r\n', 1)[1].rsplit(b'\r\n', 1)[0] for p in parts if b'filename=' in p and b'\r\n\r\n' in p), None)
-                if content is None: raise ValueError('Choose an .xlsx file to upload.')
+                ctype = self.headers.get("Content-Type", "")
+                if "multipart/form-data" not in ctype.lower():
+                    raise ValueError("Upload could not be read.")
+                msg = BytesParser(policy=email_policy).parsebytes(
+                    f"Content-Type: {ctype}\r\nMIME-Version: 1.0\r\n\r\n".encode() + raw
+                )
+                content = None
+                if msg.is_multipart():
+                    for part in msg.iter_parts():
+                        if part.get_filename():
+                            content = part.get_payload(decode=True)
+                            break
+                if content is None:
+                    raise ValueError("Choose an .xlsx file to upload.")
                 return self._send_json({"data": parse_upload(content), "message": "Workbook validated. Review the preview, then confirm import."})
             body = json.loads(self.rfile.read(length) or b"{}")
             if self.path == "/api/data":
@@ -292,6 +335,7 @@ class Handler(SimpleHTTPRequestHandler):
                     people,
                     rooms,
                     STATE["config"].get("lunch_time", "13:00"),
+                    requirements=reqs,
                 )
                 return self._send_json({"reply": reply})
             return self._send_json({"error": "Not found"}, 404)

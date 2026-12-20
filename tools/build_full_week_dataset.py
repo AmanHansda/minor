@@ -47,32 +47,33 @@ def build_full_week_dataset():
 
     allocations = [
         # Section A allocations (35 hours total = 7 periods * 5 days)
-        ["CS301", "Data Structures", "CSE-S3-A", "T1", "CLASS", 5, 1, "FALSE"],
-        ["CS302", "Computer Organization", "CSE-S3-A", "T2", "CLASS", 4, 1, "FALSE"],
-        ["CS303", "Database Systems", "CSE-S3-A", "T3", "CLASS", 5, 1, "FALSE"],
-        ["CS304", "Operating Systems", "CSE-S3-A", "T4", "CLASS", 4, 1, "FALSE"],
-        ["CS305", "Discrete Mathematics", "CSE-S3-A", "T5", "CLASS", 5, 1, "FALSE"],
-        ["CS306", "Software Engineering", "CSE-S3-A", "T6", "CLASS", 2, 1, "FALSE"],
-        ["CS307", "Theory of Computation", "CSE-S3-A", "T7", "CLASS", 1, 1, "FALSE"],
-        ["CS308", "Data Structures Lab", "CSE-S3-A", "T1", "CLASS", 2, 2, "FALSE"],
-        ["CS309", "Database Systems Lab", "CSE-S3-A", "T3", "CLASS", 2, 2, "FALSE"],
-        ["CS310", "Linux Kernel Lab", "CSE-S3-A", "T4", "CLASS", 2, 2, "FALSE"],
-        ["HS301", "Technical Communication", "CSE-S3-A", "T6", "CLASS", 2, 1, "FALSE"],
-        ["CS311", "Academic Seminar", "CSE-S3-A", "T7", "CLASS", 1, 1, "FALSE"],
+        # Lectures -> Lecture Halls (LH1, LH2); smaller courses -> Classrooms (CR1, CR2); Labs -> Labs (LAB1, LAB2)
+        ["CS301", "Data Structures", "CSE-S3-A", "T1", "CLASS", 5, 1, "FALSE", "LECTURE"],
+        ["CS302", "Computer Organization", "CSE-S3-A", "T2", "CLASS", 4, 1, "FALSE", "LECTURE"],
+        ["CS303", "Database Systems", "CSE-S3-A", "T3", "CLASS", 5, 1, "FALSE", "LECTURE"],
+        ["CS304", "Operating Systems", "CSE-S3-A", "T4", "CLASS", 4, 1, "FALSE", "LECTURE"],
+        ["CS305", "Discrete Mathematics", "CSE-S3-A", "T5", "CLASS", 5, 1, "FALSE", "LECTURE"],
+        ["CS306", "Software Engineering", "CSE-S3-A", "T6", "CLASS", 2, 1, "FALSE", "CLASSROOM"],
+        ["CS307", "Theory of Computation", "CSE-S3-A", "T7", "CLASS", 1, 1, "FALSE", "CLASSROOM"],
+        ["CS308", "Data Structures Lab", "CSE-S3-A", "T1", "CLASS", 2, 2, "FALSE", "LAB"],
+        ["CS309", "Database Systems Lab", "CSE-S3-A", "T3", "CLASS", 2, 2, "FALSE", "LAB"],
+        ["CS310", "Linux Kernel Lab", "CSE-S3-A", "T4", "CLASS", 2, 2, "FALSE", "LAB"],
+        ["HS301", "Technical Communication", "CSE-S3-A", "T6", "CLASS", 2, 1, "FALSE", "CLASSROOM"],
+        ["CS311", "Academic Seminar", "CSE-S3-A", "T7", "CLASS", 1, 1, "FALSE", "CLASSROOM"],
 
         # Section B allocations (35 hours total = 7 periods * 5 days)
-        ["CS301", "Data Structures", "CSE-S3-B", "T8", "CLASS", 5, 1, "FALSE"],
-        ["CS302", "Computer Organization", "CSE-S3-B", "T9", "CLASS", 4, 1, "FALSE"],
-        ["CS303", "Database Systems", "CSE-S3-B", "T10", "CLASS", 5, 1, "FALSE"],
-        ["CS304", "Operating Systems", "CSE-S3-B", "T11", "CLASS", 4, 1, "FALSE"],
-        ["CS305", "Discrete Mathematics", "CSE-S3-B", "T12", "CLASS", 5, 1, "FALSE"],
-        ["CS306", "Software Engineering", "CSE-S3-B", "T13", "CLASS", 2, 1, "FALSE"],
-        ["CS307", "Theory of Computation", "CSE-S3-B", "T14", "CLASS", 1, 1, "FALSE"],
-        ["CS308", "Data Structures Lab", "CSE-S3-B", "T8", "CLASS", 2, 2, "FALSE"],
-        ["CS309", "Database Systems Lab", "CSE-S3-B", "T10", "CLASS", 2, 2, "FALSE"],
-        ["CS310", "Linux Kernel Lab", "CSE-S3-B", "T11", "CLASS", 2, 2, "FALSE"],
-        ["HS301", "Technical Communication", "CSE-S3-B", "T13", "CLASS", 2, 1, "FALSE"],
-        ["CS311", "Academic Seminar", "CSE-S3-B", "T14", "CLASS", 1, 1, "FALSE"],
+        ["CS301", "Data Structures", "CSE-S3-B", "T8", "CLASS", 5, 1, "FALSE", "LECTURE"],
+        ["CS302", "Computer Organization", "CSE-S3-B", "T9", "CLASS", 4, 1, "FALSE", "LECTURE"],
+        ["CS303", "Database Systems", "CSE-S3-B", "T10", "CLASS", 5, 1, "FALSE", "LECTURE"],
+        ["CS304", "Operating Systems", "CSE-S3-B", "T11", "CLASS", 4, 1, "FALSE", "LECTURE"],
+        ["CS305", "Discrete Mathematics", "CSE-S3-B", "T12", "CLASS", 5, 1, "FALSE", "LECTURE"],
+        ["CS306", "Software Engineering", "CSE-S3-B", "T13", "CLASS", 2, 1, "FALSE", "CLASSROOM"],
+        ["CS307", "Theory of Computation", "CSE-S3-B", "T14", "CLASS", 1, 1, "FALSE", "CLASSROOM"],
+        ["CS308", "Data Structures Lab", "CSE-S3-B", "T8", "CLASS", 2, 2, "FALSE", "LAB"],
+        ["CS309", "Database Systems Lab", "CSE-S3-B", "T10", "CLASS", 2, 2, "FALSE", "LAB"],
+        ["CS310", "Linux Kernel Lab", "CSE-S3-B", "T11", "CLASS", 2, 2, "FALSE", "LAB"],
+        ["HS301", "Technical Communication", "CSE-S3-B", "T13", "CLASS", 2, 1, "FALSE", "CLASSROOM"],
+        ["CS311", "Academic Seminar", "CSE-S3-B", "T14", "CLASS", 1, 1, "FALSE", "CLASSROOM"],
     ]
 
     config = [["13:00"]]
@@ -82,18 +83,18 @@ def build_full_week_dataset():
 def generate_and_save():
     groups, rooms, faculty, allocations, config = build_full_week_dataset()
 
-    xlsx_io.SAMPLES.update({
+    samples = {
         "Groups": groups,
         "Rooms": rooms,
         "Faculty": faculty,
         "Allocations": allocations,
         "Configuration": config,
-    })
+    }
 
-    # Save to Excel
+    # Save to Excel without mutating global xlsx_io.SAMPLES
     target_xlsx = ROOT / "outputs" / "full_week_timetable_dataset" / "chronosai_full_week_mon_fri_dataset.xlsx"
     target_xlsx.parent.mkdir(parents=True, exist_ok=True)
-    workbook_bytes = xlsx_io.build_template()
+    workbook_bytes = xlsx_io.build_template(samples=samples, extra_headers={"Allocations": ["room_type"]})
     target_xlsx.write_bytes(workbook_bytes)
 
     # Validate upload parser

@@ -77,10 +77,10 @@ def build_dataset():
 
 if __name__ == "__main__":
     groups, rooms, faculty, allocations = build_dataset()
-    xlsx_io.SAMPLES.update({"Groups": groups, "Rooms": rooms, "Faculty": faculty, "Allocations": allocations, "Configuration": [["13:00"]]})
+    samples = {"Groups": groups, "Rooms": rooms, "Faculty": faculty, "Allocations": allocations, "Configuration": [["13:00"]]}
     target = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "outputs" / "whole_department_timetable_dataset" / "chronosai_whole_department_dataset.xlsx"
     target.parent.mkdir(parents=True, exist_ok=True)
-    workbook_bytes = xlsx_io.build_template()
+    workbook_bytes = xlsx_io.build_template(samples=samples)
     target.write_bytes(workbook_bytes)
 
     four_year_target = ROOT / "outputs" / "four_year_timetable_dataset" / "chronosai_four_year_btech_dataset.xlsx"
